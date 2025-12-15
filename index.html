@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>التركية للحياة الواقعية مع باراديس</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Font Awesome for icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <!-- Load Firebase SDKs -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        window.firebaseApp = null;
+        window.db = null;
+        window.auth = null;
+        window.userId = null;
+
+        const initializeFirebase = async () => {
+            try {
+                // Global variables are provided by the canvas environment
+                const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+                window.firebaseApp = initializeApp(firebaseConfig);
+                window.db = getFirestore(window.firebaseApp);
+                window.auth = getAuth(window.firebaseApp);
+
+                const authPromise = new Promise((resolve) => {
+                    const unsubscribe = onAuthStateChanged(window.auth, async (user) => {
+                        if (user) {
+                            window.userId = user.uid;
+                        } else {
+                            if (typeof __initial_auth_token !== 'undefined') {
+                                try {
+                                    const userCredential = await signInWithCustomToken(window.auth, __initial_auth_token);
+                                    window.userId = userCredential.user.uid;
+                                } catch (error) {
+                                    console.error("Custom token sign-in failed, falling back to anonymous:", error);
+                                    await signInAnonymously(window.auth);
+                                    window.userId = window.auth.currentUser.uid;
+                                }
+                            } else {
+                                await signInAnonymously(window.auth);
+                                window.userId = window.auth.currentUser.uid;
+                            }
+                        }
+                        unsubscribe(); // Stop listening after first state change
+                        resolve();
+                    });
+                });
+
+                await authPromise;
+                console.log("Firebase and Authentication initialized successfully. User ID:", window.userId);
+
+                // Now that Firebase is ready, call the main app function
+                window.initApp();
+
+            } catch (e) {
+                console.error("Firebase initialization failed:", e);
+                // Fallback action if Firebase setup fails
+                window.initApp(); 
+            }
+        };
+
+        window.addEventListener('load', initializeFirebase);
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap');
+        :root {
+            --primary-color: #8b5cf6; /* Tailwind purple-500/600 */
+            --light-color: #c4b5fd; /* Tailwind purple-300 */
+        }
+        body {
+            font-family: 'Cairo', sans-serif;
+            direction: rtl;
+            text-align: right;
+            background-color: #f3f4f6;
+        }
+        .header-bg {
+            background-color: var(--primary-color);
+            background-image: linear-gradient(135deg, #7c3aed 0%, #a855f7 100%);
+        }
+        .btn-primary {
+            background-color: #7c3aed;
+            color: white;
+            transition: all 0.2s;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
+        }
+        .btn-primary:hover {
+            background-color: #6d28d9;
+            transform: translateY(-1px);
+            box-shadow: 0 6px 10px -1px rgba(0, 0, 0, 0.15), 0 4px 6px -2px rgba(0, 0, 0, 0.1);
+        }
+        .active-lesson {
+            background-color: #a855f7 !important;
+            color: white !important;
+            font-weight: bold;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
+        }
+        .correct {
+            background-color: #10b981; /* Emerald green */
+            color: white;
+        }
+        .incorrect {
+            background-color: #ef4444; /* Red */
+            color: white;
+        }
+        /* Style for the conversation list item */
+        .conversation-item {
+            background-color: #f8fafc; /* Slate-50 */
+            border-right: 4px solid #a855f7;
+        }
+        .conversation-item:nth-child(even) {
+            background-color: #f3f4f6; /* Gray-100 */
+            border-right-color: #7c3aed;
+        }
+    </style>
+</head>
+<body>
+    <div id="app" class="min-h-screen flex flex-col">
+        
+        <!-- Header -->
+        <header class="header-bg p-4 shadow-lg sticky top-0 z-10">
+            <h1 class="text-3xl font-extrabold text-white text-center tracking-wide">
+                التركية للحياة الواقعية مع باراديس
+            </h1>
+        </header>
+
+        <!-- Main Content Layout -->
+        <div class="flex flex-1 flex-col lg:flex-row max-w-7xl mx-auto w-full p-4 gap-4">
+            
+            <!-- Sidebar / Navigation (for lessons) -->
+            <nav id="sidebar" class="w-full lg:w-64 bg-white p-4 rounded-xl shadow-lg flex-shrink-0">
+                <h2 class="text-xl font-bold text-gray-800 border-b pb-2 mb-3 border-purple-200">الأقسام التعليمية (14)</h2>
+                <div id="lesson-list" class="space-y-2">
+                    <!-- Lesson links will be injected here -->
+                </div>
+            </nav>
+
+            <!-- Main Lesson Area -->
+            <main id="main-content" class="flex-1 bg-white p-6 rounded-xl shadow-xl">
+                <!-- Content will be injected here -->
+            </main>
+        </div>
+
+        <!-- Footer (optional) -->
+        <footer class="text-center p-3 text-sm text-gray-500 mt-6">
+            <p>&copy; 2024 تطبيق تعليم اللغة التركية. جميع الحقوق محفوظة.</p>
+        </footer>
+    </div>
+
+    <script type="module">
+        // Global utility function to convert Base64 to ArrayBuffer
+        function base64ToArrayBuffer(base64) {
+            const binary_string = window.atob(base64);
+            const len = binary_string.length;
+            const bytes = new Uint8Array(len);
+            for (let i = 0; i < len; i++) {
+                bytes[i] = binary_string.charCodeAt(i);
+            }
+            return bytes.buffer;
+        }
+
+        // Function to decode and play PCM using Web Audio API
+        async function decodeAndPlayPcm(pcm16, sampleRate) {
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContext) {
+                console.error("Web Audio API is not supported in this browser.");
+                return;
+            }
+            // Create a new AudioContext for each playback to ensure reliable start
+            const audioContext = new AudioContext();
+
+            // 1. Create an AudioBuffer (1 channel, length of PCM array, sample rate)
+            const buffer = audioContext.createBuffer(
+                1, 
+                pcm16.length,
+                sampleRate
+            );
+
+            // 2. Copy the PCM data (signed 16-bit) to the AudioBuffer (float 32-bit)
+            const nowBuffering = buffer.getChannelData(0);
+            for (let i = 0; i < pcm16.length; i++) {
+                // Normalize 16-bit signed integer to -1.0 to 1.0 float
+                nowBuffering[i] = pcm16[i] / 32768; 
+            }
+
+            // 3. Create a source node
+            const source = audioContext.createBufferSource();
+            source.buffer = buffer;
+
+            // 4. Connect to speakers and play
+            source.connect(audioContext.destination);
+            source.start(0); // Start playing immediately
+
+            // Return a promise that resolves when the audio finishes
+            return new Promise(resolve => {
+                source.onended = () => {
+                    audioContext.close();
+                    resolve();
+                };
+            });
+        }
+
+
+        // --- Core Application Logic ---
+
+        const APP_ID = typeof __app_id !== 'undefined' ? __app_id : 'paradise-turkish-app';
+        const API_KEY = ""; // Provided by the environment
+
+        // Function to handle the Text-to-Speech API call
+        async function speakTurkish(text, speaker = 'Kore') {
+            const playButton = event.currentTarget;
+            const originalText = playButton.innerHTML;
+            playButton.disabled = true;
+            playButton.innerHTML = `<i class="fas fa-spinner fa-spin"></i>`;
+
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${API_KEY}`;
+            const payload = {
+                contents: [{
+                    parts: [{ text: text }]
+                }],
+                generationConfig: {
+                    responseModalities: ["AUDIO"],
+                    speechConfig: {
+                        voiceConfig: {
+                            prebuiltVoiceConfig: { voiceName: speaker }
+                        }
+                    }
+                },
+                model: "gemini-2.5-flash-preview-tts"
+            };
+
+            const maxRetries = 3;
+            let currentRetry = 0;
+
+            const makeApiCall = async () => {
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    if (response.status === 429 && currentRetry < maxRetries) {
+                        currentRetry++;
+                        const delay = Math.pow(2, currentRetry) * 1000 + Math.random() * 1000;
+                        await new Promise(res => setTimeout(res, delay));
+                        return makeApiCall(); // Retry
+                    }
+                    throw new Error(`TTS API failed with status: ${response.status}`);
+                }
+                
+                return response.json();
+            };
+
+            try {
+                const result = await makeApiCall();
+
+                const part = result?.candidates?.[0]?.content?.parts?.[0];
+                const audioData = part?.inlineData?.data;
+                const mimeType = part?.inlineData?.mimeType;
+
+                if (audioData && mimeType && mimeType.startsWith("audio/L16")) {
+                    const sampleRateMatch = mimeType.match(/rate=(\d+)/);
+                    const sampleRate = sampleRateMatch ? parseInt(sampleRateMatch[1], 10) : 24000;
+                    
+                    const pcmData = base64ToArrayBuffer(audioData);
+                    // API returns signed PCM16 audio data.
+                    const pcm16 = new Int16Array(pcmData);
+
+                    // Use Web Audio API for playback
+                    await decodeAndPlayPcm(pcm16, sampleRate);
+                    
+                } else {
+                    throw new Error("Invalid audio data received from API or incorrect mime type.");
+                }
+
+            } catch (error) {
+                console.error("Error generating or playing audio:", error);
+                playButton.innerHTML = `<i class="fas fa-exclamation-triangle"></i> فشل`;
+                // Re-enable after a short delay
+                setTimeout(() => {
+                    playButton.disabled = false;
+                    playButton.innerHTML = originalText;
+                }, 2000);
+            } finally {
+                // Restore button state after success or non-retried failure
+                 if (currentRetry >= maxRetries || playButton.innerHTML.includes('spin')) {
+                    playButton.disabled = false;
+                    playButton.innerHTML = originalText;
+                }
+            }
+        }
+        // Expose to global scope
+        window.speakTurkish = speakTurkish; 
+
+        // --- Lesson Data (Ensuring 10 Quiz Questions per lesson) ---
+        const lessons = [
+            {
+                title_ar: "1. محادثة تعارف وتحية",
+                title_tr: "Tanışma ve Selamlama",
+                conversation: [
+                    { ar: "مرحباً، ما اسمك؟", tr: "Merhaba, adın ne؟" },
+                    { ar: "أنا سارة، وأنت؟", tr: "Ben Sara, ya sen؟" },
+                    { ar: "سررت بلقائك.", tr: "Tanıştığımıza memnun oldum." },
+                    { ar: "كيف حالك؟", tr: "Nasılsın؟" },
+                    { ar: "أنا بخير، شكراً.", tr: "İyiyim, teşekkürler." },
+                    { ar: "صباح الخير.", tr: "Günaydın." },
+                    { ar: "مساء الخير.", tr: "İyi akşamlar." },
+                    { ar: "إلى اللقاء.", tr: "Görüşmek üzere." },
+                    { ar: "هل تتحدث الإنجليزية؟", tr: "İngilizce konuşuyor musun؟" },
+                    { ar: "أنا لا أتحدث التركية جيداً.", tr: "Türkçe'yi iyi konuşamıyorum." },
+                ],
+                quiz: [
+                    { q_ar: "كيف تقول 'شكراً' بالتركية؟", options: ["Lütfen", "Teşekkürler", "Hoşça kal"], answer: "Teşekkürler", prompt_tr: "Teşekkürler" },
+                    { q_ar: "مرادف 'مرحباً'؟", options: ["Güle güle", "Merhaba", "Hayır"], answer: "Merhaba", prompt_tr: "Merhaba" },
+                    { q_ar: "'أنا بخير' تعني:", options: ["Nasılsın?", "İyiyim", "Görüşürüz"], answer: "İyiyim", prompt_tr: "İyiyim" },
+                    { q_ar: "ماذا يعني 'Tanıştığımıza memnun oldum'؟", options: ["كيف حالك؟", "سررت بلقائك.", "إلى اللقاء."], answer: "سررت بلقائك.", prompt_tr: "Tanıştığımıza memnun oldum" },
+                    { q_ar: "كيف تسأل 'هل تتحدث الإنجليزية؟'؟", options: ["Türkçe konuşuyor musun?", "İngilizce konuşuyor musun?", "Ne yapıyorsun?"], answer: "İngilizce konuşuyor musun?", prompt_tr: "İngilizce konuşuyor musun?" },
+                    { q_ar: "'Günaydın' تعني:", options: ["مساء الخير", "ليلة سعيدة", "صباح الخير"], answer: "صباح الخير", prompt_tr: "Günaydın" },
+                    { q_ar: "مرادف 'إلى اللقاء'؟", options: ["Görüşmek üzere", "Hoş geldin", "Afiyet olsun"], answer: "Görüşmek üzere", prompt_tr: "Görüşmek üzere" },
+                    { q_ar: "كلمة 'Ben Sara' تعني:", options: ["اسمها سارة", "أنا سارة", "من تكون سارة؟"], answer: "أنا سارة", prompt_tr: "Ben Sara" },
+                    { q_ar: "كيف تسأل عن الاسم؟", options: ["Adın ne?", "Nasılsın?", "Nerelisin?"], answer: "Adın ne?", prompt_tr: "Adın ne" },
+                    { q_ar: "'İyi akşamlar' تعني:", options: ["صباح الخير", "مساء الخير", "كيف حالك؟"], answer: "مساء الخير", prompt_tr: "İyi akşamlar" },
+                ]
+            },
+            {
+                title_ar: "2. محادثة في السوق",
+                title_tr: "Pazarda Konuşma",
+                conversation: [
+                    { ar: "كم سعر كيلو الطماطم؟", tr: "Bir kilo domates ne kadar؟" },
+                    { ar: "هل هذه الخضروات طازجة؟", tr: "Bu sebzeler taze mi؟" },
+                    { ar: "أريد نصف كيلو من الجبن.", tr: "Yarım kilo peynir istiyorum." },
+                    { ar: "هل لديك فواكه أخرى؟", tr: "Başka meyveleriniz var mı؟" },
+                    { ar: "هل يمكنني تذوقها؟", tr: "Tadına bakabilir miyim؟" },
+                    { ar: "هل يمكنني الدفع نقداً؟", tr: "Nakit ödeyebilir miyim؟" },
+                    { ar: "إنها غالية جداً.", tr: "Çok pahalı." },
+                    { ar: "هل لديك أصغر؟", tr: "Daha küçüğü var mı؟" },
+                    { ar: "كم المجموع؟", tr: "Hepsi ne kadar؟" },
+                    { ar: "تفضل الباقي.", tr: "Para üstü kalsın." },
+                ],
+                quiz: [
+                    { q_ar: "ماذا تعني 'Çok pahalı'؟", options: ["إنها رخيصة", "إنها غالية جداً", "لذيذ جداً"], answer: "إنها غالية جداً", prompt_tr: "Çok pahalı" },
+                    { q_ar: "ما الكلمة التركية للطماطم؟", options: ["Elma", "Domates", "Patates"], answer: "Domates", prompt_tr: "Domates" },
+                    { q_ar: "كيف تسأل عن سعر شيء ما؟", options: ["Ne kadar?", "Nasılsın?", "Kimsin?"], answer: "Ne kadar?", prompt_tr: "Ne kadar?" },
+                    { q_ar: "ماذا تعني 'Yarım kilo'؟", options: ["كيلو كامل", "نصف كيلو", "كيلوان"], answer: "نصف كيلو", prompt_tr: "Yarım kilo" },
+                    { q_ar: "ماذا يعني 'taze mi'؟", options: ["هل هو حار؟", "هل هو لذيذ؟", "هل هو طازج؟"], answer: "هل هو طازج؟", prompt_tr: "Taze mi" },
+                    { q_ar: "كلمة 'Meyveler' تعني:", options: ["خضروات", "فواكه", "لحوم"], answer: "فواكه", prompt_tr: "Meyveler" },
+                    { q_ar: "كيف تقول 'أريد جبن'؟", options: ["Peynir istemiyorum", "Peynir istiyorum", "Ekmek istiyorum"], answer: "Peynir istiyorum", prompt_tr: "Peynir istiyorum" },
+                    { q_ar: "كلمة 'Nakit' تعني:", options: ["بطاقة", "دين", "نقداً"], answer: "نقداً", prompt_tr: "Nakit" },
+                    { q_ar: "ماذا تعني 'Daha küçüğü var mı'؟", options: ["هل لديك أكبر؟", "هل لديك أصغر؟", "هل لديك شيء آخر؟"], answer: "هل لديك أصغر؟", prompt_tr: "Daha küçüğü var mı" },
+                    { q_ar: "مرادف 'كم المجموع'؟", options: ["Hepsi ne kadar?", "Saat kaç?", "Adınız ne?"], answer: "Hepsi ne kadar?", prompt_tr: "Hepsi ne kadar" },
+                ]
+            },
+            {
+                title_ar: "3. جمل محادثة في الماركت",
+                title_tr: "Markette Konuşma",
+                conversation: [
+                    { ar: "أين قسم الحليب؟", tr: "Süt reyonu nerede؟" },
+                    { ar: "هل هذا في عرض خاص؟", tr: "Bu indirimde mi؟" },
+                    { ar: "أريد كيساً من فضلك.", tr: "Bir poşet rica ediyorum." },
+                    { ar: "أين يمكنني أن أجد الخبز؟", tr: "Ekmeği nerede bulabilirim؟" },
+                    { ar: "هل يمكنني استخدام بطاقتي؟", tr: "Kartımı kullanabilir miyim؟" },
+                    { ar: "أريد إرجاع هذا المنتج.", tr: "Bu ürünü iade etmek istiyorum." },
+                    { ar: "هل لديكم قهوة سريعة التحضير؟", tr: "Hazır kahveniz var mı؟" },
+                    { ar: "شكراً لمساعدتك.", tr: "Yardımınız için teşekkürler." },
+                    { ar: "أريد عبوتين من المياه.", tr: "İki şişe su istiyorum." },
+                    { ar: "هل لديكم سكر؟", tr: "Şekeriniz var mı؟" },
+                ],
+                quiz: [
+                    { q_ar: "ماذا يعني 'indirim'؟", options: ["فاتورة", "تخفيض/عرض خاص", "مغلق"], answer: "تخفيض/عرض خاص", prompt_tr: "İndirim" },
+                    { q_ar: "'Süt' تعني:", options: ["سكر", "ماء", "حليب"], answer: "حليب", prompt_tr: "Süt" },
+                    { q_ar: "كيف تقول 'أريد كيساً'؟", options: ["Bir çay istiyorum", "Bir poşet rica ediyorum", "Bir ekmek"], answer: "Bir poşet rica ediyorum", prompt_tr: "Bir poşet rica ediyorum" },
+                    { q_ar: "كلمة 'Ekmek' تعني:", options: ["جبن", "خبز", "طماطم"], answer: "خبز", prompt_tr: "Ekmek" },
+                    { q_ar: "ماذا يعني 'iade etmek'؟", options: ["شراء", "إرجاع", "بيع"], answer: "إرجاع", prompt_tr: "İade etmek" },
+                    { q_ar: "أين تجد الحليب (Süt)؟", options: ["Kasa", "Sebze reyonu", "Süt reyonu"], answer: "Süt reyonu", prompt_tr: "Süt reyonu" },
+                    { q_ar: "ماذا تعني 'Şişe su'؟", options: ["كوب ماء", "عبوة ماء", "عصير"], answer: "عبوة ماء", prompt_tr: "Şişe su" },
+                    { q_ar: "مرادف 'بطاقتي'؟", options: ["Kartımı", "Paramı", "Anahtarımı"], answer: "Kartımı", prompt_tr: "Kartımı" },
+                    { q_ar: "كلمة 'Şeker' تعني:", options: ["ملح", "سكر", "بهارات"], answer: "سكر", prompt_tr: "Şeker" },
+                    { q_ar: "ماذا يعني 'Hazır kahveniz'؟", options: ["قهوة سوداء", "قهوة تركية", "قهوة سريعة التحضير"], answer: "قهوة سريعة التحضير", prompt_tr: "Hazır kahve" },
+                ]
+            },
+            {
+                title_ar: "4. جمل محادثة عن الاتجاهات",
+                title_tr: "Yol Tarifi",
+                conversation: [
+                    { ar: "عفواً، كيف أصل إلى المتحف؟", tr: "Affedersiniz, müzeye nasıl giderim؟" },
+                    { ar: "اذهب مباشرة.", tr: "Dosdoğru git." },
+                    { ar: "انعطف يميناً عند الإشارة.", tr: "Işıklardan sağa dön." },
+                    { ar: "انعطف يساراً عند الزاوية.", tr: "Köşeden sola dön." },
+                    { ar: "هل هو بعيد من هنا؟", tr: "Buradan uzak mı؟" },
+                    { ar: "إنها على اليمين.", tr: "Sağda." },
+                    { ar: "إنها على اليسار.", tr: "Solda." },
+                    { ar: "امشِ حوالي مائتي متر.", tr: "Yaklaşık iki yüz metre yürü." },
+                    { ar: "إنه خلف البنك.", tr: "Bankanın arkasında." },
+                    { ar: "هل يمكنني السير على الأقدام؟", tr: "Yürüyebilir miyim؟" },
+                ],
+                quiz: [
+                    { q_ar: "ماذا تعني 'Sağa dön'؟", options: ["انعطف يساراً", "اذهب مباشرة", "انعطف يميناً"], answer: "انعطف يميناً", prompt_tr: "Sağa dön" },
+                    { q_ar: "كلمة 'Müze' تعني:", options: ["مطار", "متحف", "مطعم"], answer: "متحف", prompt_tr: "Müze" },
+                    { q_ar: "كيف تقول 'اذهب مباشرة'؟", options: ["Geri gel", "Dosdoğru git", "Dur"], answer: "Dosdoğru git", prompt_tr: "Dosdoğru git" },
+                    { q_ar: "ماذا تعني 'Solda'؟", options: ["في الأمام", "على اليمين", "على اليسار"], answer: "على اليسار", prompt_tr: "Solda" },
+                    { q_ar: "مرادف 'هل هو بعيد من هنا؟'؟", options: ["Nerede?", "Buradan uzak mı?", "Ne kadar?"], answer: "Buradan uzak mı?", prompt_tr: "Buradan uzak mı" },
+                    { q_ar: "كلمة 'Köşeden' تعني:", options: ["من الباب", "من الإشارة", "من الزاوية"], answer: "من الزاوية", prompt_tr: "Köşeden" },
+                    { q_ar: "'Bankanın arkasında' تعني:", options: ["أمام البنك", "خلف البنك", "بجانب البنك"], answer: "خلف البنك", prompt_tr: "Bankanın arkasında" },
+                    { q_ar: "ماذا يعني 'Işıklardan'؟", options: ["من السوق", "من الإشارات الضوئية", "من الباب"], answer: "من الإشارات الضوئية", prompt_tr: "Işıklardan" },
+                    { q_ar: "كيف تسأل عن الاتجاهات؟", options: ["Ne zaman gelirim?", "Nasıl giderim?", "Nerede kalırım?"], answer: "Nasıl giderim?", prompt_tr: "Nasıl giderim" },
+                    { q_ar: "كلمة 'Yürüyebilir miyim'؟", options: ["هل يمكنني القيادة؟", "هل يمكنني السير على الأقدام؟", "هل يمكنني الركوب؟"], answer: "هل يمكنني السير على الأقدام؟", prompt_tr: "Yürüyebilir miyim" },
+                ]
+            },
+            {
+                title_ar: "5. جمل محادثة عند الطبيب",
+                title_tr: "Doktorda",
+                conversation: [
+                    { ar: "ما هي مشكلتك؟", tr: "Neyin var؟" },
+                    { ar: "لدي صداع وأشعر بالدوار.", tr: "Başım ağrıyor ve başım dönüyor." },
+                    { ar: "أشعر بألم في معدتي.", tr: "Karnım ağrıyor." },
+                    { ar: "هل لديك موعد؟", tr: "Randevunuz var mı؟" },
+                    { ar: "منذ متى وأنت تشعر بهذا؟", tr: "Ne zamandan beri böyle hissediyorsunuz؟" },
+                    { ar: "يجب أن تأخذ هذا الدواء.", tr: "Bu ilacı almalısınız." },
+                    { ar: "كم مرة في اليوم؟", tr: "Günde kaç kere؟" },
+                    { ar: "يجب أن ترتاح.", tr: "Dinlenmelisiniz." },
+                    { ar: "هل هذا خطير؟", tr: "Bu tehlikeli mi؟" },
+                    { ar: "شكراً لك يا دكتور.", tr: "Teşekkür ederim doktor bey." },
+                ],
+                quiz: [
+                    { q_ar: "ماذا تعني 'Başım ağrıyor'؟", options: ["قدمي تؤلمني", "بطني تؤلمني", "رأسي يؤلمني"], answer: "رأسي يؤلمني", prompt_tr: "Başım ağrıyor" },
+                    { q_ar: "'İlaç' تعني:", options: ["طعام", "شراب", "دواء"], answer: "دواء", prompt_tr: "İlaç" },
+                    { q_ar: "كيف تسأل 'ما هي مشكلتك'؟", options: ["Neyin var?", "Kimsin?", "Nerede?"], answer: "Neyin var?", prompt_tr: "Neyin var?" },
+                    { q_ar: "كلمة 'Karnım' تعني:", options: ["كتفي", "معدتي", "يدي"], answer: "معدتي", prompt_tr: "Karnım" },
+                    { q_ar: "ماذا تعني 'Dinlenmelisiniz'؟", options: ["يجب أن تعمل", "يجب أن تأكل", "يجب أن ترتاح"], answer: "يجب أن ترتاح", prompt_tr: "Dinlenmelisiniz" },
+                    { q_ar: "مرادف 'Doktor bey'؟", options: ["يا طبيبة", "يا معلم", "يا دكتور"], answer: "يا دكتور", prompt_tr: "Doktor bey" },
+                    { q_ar: "كيف تسأل 'هل لديك موعد؟'؟", options: ["Randevunuz var mı?", "Ne yapıyorsunuz?", "Ne içiyorsunuz?"], answer: "Randevunuz var mı?", prompt_tr: "Randevunuz var mı" },
+                    { q_ar: "ماذا يعني 'tehlikeli mi'؟", options: ["هل هذا جيد؟", "هل هذا خطير؟", "هل هذا ضروري؟"], answer: "هل هذا خطير؟", prompt_tr: "Tehlikeli mi" },
+                    { q_ar: "كلمة 'hissediyorsunuz'؟", options: ["تفكر", "تشعر", "تأكل"], answer: "تشعر", prompt_tr: "Hissediyorsunuz" },
+                    { q_ar: "ماذا يعني 'Günde kaç kere'؟", options: ["كم مرة في اليوم؟", "كم مرة في الأسبوع؟", "كم مرة في السنة؟"], answer: "كم مرة في اليوم؟", prompt_tr: "Günde kaç kere" },
+                ]
+            },
+            {
+                title_ar: "6. جمل محادثة عن الطعام والشراب",
+                title_tr: "Yiyecek ve İçecek",
+                conversation: [
+                    { ar: "هل يمكنني طلب القائمة؟", tr: "Menüyü alabilir miyim؟" },
+                    { ar: "ما هي الأطباق المميزة اليوم؟", tr: "Bugünün spesiyalleri neler؟" },
+                    { ar: "أريد طبق كباب.", tr: "Bir porsiyon kebap istiyorum." },
+                    { ar: "هل لديكم خيارات نباتية؟", tr: "Vejetaryen seçenekleriniz var mı؟" },
+                    { ar: "الفاتورة من فضلك.", tr: "Hesap lütfen." },
+                    { ar: "القهوة لذيذة جداً.", tr: "Kahve çok lezzetli." },
+                    { ar: "أريد كوباً من الماء.", tr: "Bir bardak su istiyorum." },
+                    { ar: "هل يمكنني الحصول على المزيد من الخبز؟", tr: "Daha fazla ekmek alabilir miyim؟" },
+                    { ar: "كان الطعام رائعاً.", tr: "Yemek harikaydı." },
+                    { ar: "هل تشرب الشاي أو القهوة؟", tr: "Çay mı, kahve mi içersin؟" },
+                ],
+                quiz: [
+                    { q_ar: "ماذا تعني 'Lezzetli'؟", options: ["بارد", "لذيذ", "كبير"], answer: "لذيذ", prompt_tr: "Lezzetli" },
+                    { q_ar: "كلمة 'Hesap' تعني:", options: ["قائمة", "طبق", "فاتورة"], answer: "فاتورة", prompt_tr: "Hesap" },
+                    { q_ar: "كيف تسأل عن القائمة؟", options: ["Su ister misin?", "Menüyü alabilir miyim?", "Neredesin?"], answer: "Menüyü alabilir miyim?", prompt_tr: "Menüyü alabilir miyim?" },
+                    { q_ar: "ماذا يعني 'kebap'؟", options: ["شوربة", "كباب", "سلطة"], answer: "كباب", prompt_tr: "Kebap" },
+                    { q_ar: "كلمة 'Vejetaryen' تعني:", options: ["نباتي", "حار", "حامض"], answer: "نباتي", prompt_tr: "Vejetaryen" },
+                    { q_ar: "ماذا يعني 'Bir bardak su'؟", options: ["زجاجة ماء", "طبق ماء", "كوب ماء"], answer: "كوب ماء", prompt_tr: "Bir bardak su" },
+                    { q_ar: "كيف تطلب الخبز الإضافي؟", options: ["Tuz alabilir miyim?", "Daha fazla ekmek alabilir miyim?", "Çay alabilir miyim?"], answer: "Daha fazla ekmek alabilir miyim?", prompt_tr: "Daha fazla ekmek alabilir miyim" },
+                    { q_ar: "ماذا تعني 'içersin'؟", options: ["تأكل", "تشرب", "تنام"], answer: "تشرب", prompt_tr: "İçersin" },
+                    { q_ar: "ماذا يعني 'spesiyalleri'؟", options: ["المشروبات", "الأطباق المميزة", "الحلويات"], answer: "الأطباق المميزة", prompt_tr: "Spesiyalleri" },
+                    { q_ar: "كلمة 'Kahve' تعني:", options: ["شاي", "عصير", "قهوة"], answer: "قهوة", prompt_tr: "Kahve" },
+                ]
+            },
+            {
+                title_ar: "7. جمل محادثة عن الأماكن العامة",
+                title_tr: "Halka Açık Yerler",
+                conversation: [
+                    { ar: "أين أقرب موقف للحافلات؟", tr: "En yakın otobüs durağı nerede؟" },
+                    { ar: "هل هذا هو المدخل الرئيسي؟", tr: "Burası ana giriş mi؟" },
+                    { ar: "هل تفتح المكتبة يوم الأحد؟", tr: "Kütüphane Pazar günü açık mı؟" },
+                    { ar: "أين توجد دورات المياه؟", tr: "Tuvaletler nerede bulunuyor؟" },
+                    { ar: "أريد شراء تذكرة.", tr: "Bir bilet almak istiyorum." },
+                    { ar: "في أي طابق تقع المصاعد؟", tr: "Asansörler hangi katta؟" },
+                    { ar: "هل يمكنني التقاط صورة هنا؟", tr: "Burada fotoğraf çekebilir miyim؟" },
+                    { ar: "الحديقة جميلة جداً.", tr: "Park çok güzel." },
+                    { ar: "أين يمكنني أن أجد مكتب البريد؟", tr: "Postaneyi nerede bulabilirim؟" },
+                    { ar: "هذا مكان هادئ.", tr: "Burası sakin bir yer." },
+                ],
+                quiz: [
+                    { q_ar: "ماذا تعني 'Otobüs durağı'؟", options: ["موقف سيارات", "محطة قطار", "موقف حافلات"], answer: "موقف حافلات", prompt_tr: "Otobüs durağı" },
+                    { q_ar: "'Kütüphane' تعني:", options: ["مدرسة", "مكتبة", "مسرح"], answer: "مكتبة", prompt_tr: "Kütüphane" },
+                    { q_ar: "كيف تقول 'المدخل الرئيسي'؟", options: ["Yan çıkış", "Ana giriş", "Arka kapı"], answer: "Ana giriş", prompt_tr: "Ana giriş" },
+                    { q_ar: "ماذا تعني 'Tuvaletler'؟", options: ["المصاعد", "دورات المياه", "المطاعم"], answer: "دورات المياه", prompt_tr: "Tuvaletler" },
+                    { q_ar: "كلمة 'Bilet' تعني:", options: ["مال", "تذكرة", "مفتاح"], answer: "تذكرة", prompt_tr: "Bilet" },
+                    { q_ar: "ماذا يعني 'Asansörler'؟", options: ["السلالم", "المصاعد", "النوافذ"], answer: "المصاعد", prompt_tr: "Asansörler" },
+                    { q_ar: "كيف تقول 'التقاط صورة'؟", options: ["Yemek yemek", "Fotoğraf çekmek", "Uyku uyumak"], answer: "Fotoğraf çekmek", prompt_tr: "Fotoğraf çekmek" },
+                    { q_ar: "ماذا تعني 'Postane'؟", options: ["المستشفى", "مكتب البريد", "المخبز"], answer: "مكتب البريد", prompt_tr: "Postane" },
+                    { q_ar: "كلمة 'Sakin' تعني:", options: ["مزدحم", "صاخب", "هادئ"], answer: "هادئ", prompt_tr: "Sakin" },
+                    { q_ar: "كيف تسأل 'في أي طابق؟'؟", options: ["Hangi saat?", "Hangi gün?", "Hangi katta?"], answer: "Hangi katta?", prompt_tr: "Hangi katta" },
+                ]
+            },
+            {
+                title_ar: "8. جمل محادثة عن العائلة",
+                title_tr: "Aile",
+                conversation: [
+                    { ar: "هل أنت متزوج؟", tr: "Evli misin؟" },
+                    { ar: "لدي أختان وأخ واحد.", tr: "İki kız kardeşim ve bir erkek kardeşim var." },
+                    { ar: "هذا هو والدي.", tr: "Bu benim babam." },
+                    { ar: "أين تعيش عائلتك؟", tr: "Ailen nerede yaşıyor؟" },
+                    { ar: "لدي طفلان.", tr: "İki çocuğum var." },
+                    { ar: "ما هو اسم زوجتك؟", tr: "Eşinin adı ne؟" },
+                    { ar: "أنا وحيد/ة.", tr: "Ben bekarım." },
+                    { ar: "نحن عائلة كبيرة.", tr: "Biz büyük bir aileyiz." },
+                    { ar: "أمي طباخة ماهرة.", tr: "Annem iyi bir aşçıdır." },
+                    { ar: "هل لديك أي أبناء عم؟", tr: "Hiç kuzenin var mı؟" },
+                ],
+                quiz: [
+                    { q_ar: "ماذا تعني 'Erkek kardeş'؟", options: ["أخت", "أب", "أخ"], answer: "أخ", prompt_tr: "Erkek kardeş" },
+                    { q_ar: "'Çocuk' تعني:", options: ["جار", "طفل", "صديق"], answer: "طفل", prompt_tr: "Çocuk" },
+                    { q_ar: "كيف تقول 'والدي'؟", options: ["Annem", "Babam", "Amcam"], answer: "Babam", prompt_tr: "Babam" },
+                    { q_ar: "كلمة 'Evli' تعني:", options: ["أعزب", "متزوج", "مطلق"], answer: "متزوج", prompt_tr: "Evli" },
+                    { q_ar: "ماذا تعني 'kız kardeşim'؟", options: ["أختي", "أخي", "عمي"], answer: "أختي", prompt_tr: "Kız kardeşim" },
+                    { q_ar: "مرادف 'عائلتك'؟", options: ["Evim", "İşim", "Ailen"], answer: "Ailen", prompt_tr: "Ailen" },
+                    { q_ar: "كيف تقول 'أنا أعزب'؟", options: ["Evliyim", "Ben bekarım", "Boşanmışım"], answer: "Ben bekarım", prompt_tr: "Ben bekarım" },
+                    { q_ar: "كلمة 'Aşçı' تعني:", options: ["معلم", "طباخ", "سائق"], answer: "طباخ", prompt_tr: "Aşçı" },
+                    { q_ar: "ماذا تعني 'Eşinin adı ne'؟", options: ["ماذا تعمل؟", "ما هو اسم زوجتك؟", "أين تسكن؟"], answer: "ما هو اسم زوجتك؟", prompt_tr: "Eşinin adı ne" },
+                    { q_ar: "كلمة 'Kuzen' تعني:", options: ["جد", "خال", "ابن عم"], answer: "ابن عم", prompt_tr: "Kuzen" },
+                ]
+            },
+            {
+                title_ar: "9. جمل محادثة مستخدم فيها الزمن الحاضر",
+                title_tr: "Şimdiki Zaman",
+                conversation: [
+                    { ar: "أنا أشرب القهوة الآن.", tr: "Şimdi kahve içiyorum." },
+                    { ar: "إلى أين أنت ذاهب؟", tr: "Nereye gidiyorsun؟" },
+                    { ar: "إنهم يشاهدون فيلماً.", tr: "Onlar film izliyor." },
+                    { ar: "هل أنت تعمل؟", tr: "Çalışıyor musun؟" },
+                    { ar: "نعم، أنا أعمل في شركة.", tr: "Evet, bir şirkette çalışıyorum." },
+                    { ar: "ماذا تطبخ أمك؟", tr: "Annen ne pişiriyor؟" },
+                    { ar: "هم لا يأتون إلى هنا.", tr: "Onlar buraya gelmiyor." },
+                    { ar: "أنا أتعلم اللغة التركية.", tr: "Türkçe öğreniyorum." },
+                    { ar: "هل تمطر الآن؟", tr: "Şimdi yağmur yağıyor mu؟" },
+                    { ar: "نعم، إنها تمطر بغزارة.", tr: "Evet, şiddetli yağıyor." },
+                ],
+                quiz: [
+                    { q_ar: "لاحقة الزمن الحاضر هي:", options: ["-di", "-yor", "-ecek"], answer: "-yor", prompt_tr: "İçiyorum" },
+                    { q_ar: "ماذا تعني 'öğreniyorum'؟", options: ["أعمل", "أذهب", "أتعلم"], answer: "أتعلم", prompt_tr: "Öğreniyorum" },
+                    { q_ar: "مرادف 'film izliyor'؟", options: ["هو يقرأ كتاباً", "هم يشاهدون فيلماً", "نحن نلعب"], answer: "هم يشاهدون فيلماً", prompt_tr: "Film izliyor" },
+                    { q_ar: "كلمة 'gidiyorsun' تعني:", options: ["تأتي", "تذهب", "تأكل"], answer: "تذهب", prompt_tr: "Gidiyorsun" },
+                    { q_ar: "كيف تسأل 'هل أنت تعمل؟'؟", options: ["Oturuyor musun?", "Çalışıyor musun?", "Uyuyor musun?"], answer: "Çalışıyor musun?", prompt_tr: "Çalışıyor musun" },
+                    { q_ar: "ماذا تعني 'pişiriyor'؟", options: ["ينظف", "يطبخ", "يقرأ"], answer: "يطبخ", prompt_tr: "Pişiriyor" },
+                    { q_ar: "كلمة 'gelmiyor' تعني:", options: ["لا يذهب", "لا يعمل", "لا يأتي"], answer: "لا يأتي", prompt_tr: "Gelmiyor" },
+                    { q_ar: "ماذا تعني 'şirkette'؟", options: ["في المنزل", "في الحديقة", "في شركة"], answer: "في شركة", prompt_tr: "Şirkette" },
+                    { q_ar: "كلمة 'yağmur' تعني:", options: ["ثلوج", "رياح", "مطر"], answer: "مطر", prompt_tr: "Yağmur" },
+                    { q_ar: "ماذا تعني 'Türkçe'؟", options: ["إنجليزية", "عربية", "تركية"], answer: "تركية", prompt_tr: "Türkçe" },
+                ]
+            },
+            {
+                title_ar: "10. جمل محادثة عن الصفات والأحوال",
+                title_tr: "Sıfatlar ve Zarflar",
+                conversation: [
+                    { ar: "هذا الفستان جميل جداً.", tr: "Bu elbise çok güzel." },
+                    { ar: "الجو بارد اليوم.", tr: "Bugün hava soğuk." },
+                    { ar: "هو يتحدث التركية بسرعة.", tr: "O, Türkçe'yi hızlı konuşuyor." },
+                    { ar: "هذا كتاب شيق.", tr: "Bu ilginç bir kitap." },
+                    { ar: "الطعام كان لذيذاً.", tr: "Yemek lezzetliydi." },
+                    { ar: "هي تمشي ببطء.", tr: "O, yavaş yürüyor." },
+                    { ar: "هذه مهمة صعبة.", tr: "Bu zor bir görev." },
+                    { ar: "المنزل كبير جداً.", tr: "Ev çok büyük." },
+                    { ar: "لقد نام بهدوء.", tr: "Sessizce uyudu." },
+                    { ar: "هذه هدية رائعة.", tr: "Bu harika bir hediye." },
+                ],
+                quiz: [
+                    { q_ar: "ماذا تعني 'Hızlı'؟", options: ["بطيء", "سريع", "متوسط"], answer: "سريع", prompt_tr: "Hızlı" },
+                    { q_ar: "مرادف 'Zor'؟", options: ["سهل", "صعب", "كبير"], answer: "صعب", prompt_tr: "Zor" },
+                    { q_ar: "'Yavaş yürüyor' تعني:", options: ["هو يمشي بسرعة", "هو يجري", "هو يمشي ببطء"], answer: "هو يمشي ببطء", prompt_tr: "Yavaş yürüyor" },
+                    { q_ar: "كلمة 'Güzel' تعني:", options: ["قبيح", "جميل", "قديم"], answer: "جميل", prompt_tr: "Güzel" },
+                    { q_ar: "ماذا تعني 'soğuk'؟", options: ["دافئ", "حار", "بارد"], answer: "بارد", prompt_tr: "Soğuk" },
+                    { q_ar: "كلمة 'İlginç' تعني:", options: ["ممل", "شيّق", "مضحك"], answer: "شيّق", prompt_tr: "İlginç" },
+                    { q_ar: "مرادف 'Büyük'؟", options: ["صغير", "ضخم", "قصير"], answer: "ضخم", prompt_tr: "Büyük" },
+                    { q_ar: "ماذا تعني 'Sessizce'؟", options: ["بصوت عال", "بهدوء", "بسرعة"], answer: "بهدوء", prompt_tr: "Sessizce" },
+                    { q_ar: "كلمة 'Elbise' تعني:", options: ["قميص", "حذاء", "فستان"], answer: "فستان", prompt_tr: "Elbise" },
+                    { q_ar: "مرادف 'Harika'؟", options: ["سيئ", "رائع", "عادي"], answer: "رائع", prompt_tr: "Harika" },
+                ]
+            },
+            {
+                title_ar: "11. جمل محادثة عن الألوان",
+                title_tr: "Renkler",
+                conversation: [
+                    { ar: "ما هو لونك المفضل؟", tr: "En sevdiğin renk ne؟" },
+                    { ar: "أحب اللون الأزرق.", tr: "Mavi rengi seviyorum." },
+                    { ar: "السيارة حمراء.", tr: "Araba kırmızıdır." },
+                    { ar: "السماء زرقاء.", tr: "Gökyüzü mavidir." },
+                    { ar: "اشتريت قميصاً أبيض.", tr: "Beyaz bir gömlek aldım." },
+                    { ar: "هل لديك هذا باللون الأسود؟", tr: "Bunun siyahı var mı؟" },
+                    { ar: "اللون الأخضر مريح.", tr: "Yeşil renk rahatlatıcı." },
+                    { ar: "أريد محفظة بنية.", tr: "Kahverengi bir cüzdan istiyorum." },
+                    { ar: "اللون الأصفر يشير إلى السعادة.", tr: "Sarı renk mutluluğu işaret eder." },
+                    { ar: "اللون الرمادي هو لون محايد.", tr: "Gri nötr bir renktir." },
+                ],
+                quiz: [
+                    { q_ar: "ما الكلمة التركية للون 'الأحمر'؟", options: ["Sarı", "Mavi", "Kırmızı"], answer: "Kırmızı", prompt_tr: "Kırmızı" },
+                    { q_ar: "كلمة 'Beyaz' تعني:", options: ["أخضر", "أبيض", "أسود"], answer: "أبيض", prompt_tr: "Beyaz" },
+                    { q_ar: "ماذا تعني 'Siyah'؟", options: ["رمادي", "أزرق", "أسود"], answer: "أسود", prompt_tr: "Siyah" },
+                    { q_ar: "لون السماء هو:", options: ["Sarı", "Mavi", "Yeşil"], answer: "Mavi", prompt_tr: "Mavi" },
+                    { q_ar: "ماذا يعني 'Gömlek'؟", options: ["حذاء", "قميص", "بنطال"], answer: "قميص", prompt_tr: "Gömlek" },
+                    { q_ar: "كلمة 'Yeşil' تعني:", options: ["أصفر", "برتقالي", "أخضر"], answer: "أخضر", prompt_tr: "Yeşil" },
+                    { q_ar: "ماذا تعني 'Kahverengi'؟", options: ["بنفسجي", "بني", "زهري"], answer: "بني", prompt_tr: "Kahverengi" },
+                    { q_ar: "كلمة 'Sarı' تعني:", options: ["أزرق", "أصفر", "أخضر"], answer: "أصفر", prompt_tr: "Sarı" },
+                    { q_ar: "ماذا يعني 'Gri'؟", options: ["أسود", "رمادي", "أبيض"], answer: "رمادي", prompt_tr: "Gri" },
+                    { q_ar: "مرادف 'رنگ'؟", options: ["Hava", "Su", "Renk"], answer: "Renk", prompt_tr: "Renk" },
+                ]
+            },
+            {
+                title_ar: "12. جمل محادثة عن الأرقام",
+                title_tr: "Sayılar",
+                conversation: [
+                    { ar: "كم عمرك؟", tr: "Kaç yaşındasın؟" },
+                    { ar: "عمري ثلاثون سنة.", tr: "Otuz yaşındayım." },
+                    { ar: "سأصل في الساعة الخامسة.", tr: "Saat beşte geleceğim." },
+                    { ar: "العدد المفضل لدي هو سبعة.", tr: "En sevdiğim sayı yedidir." },
+                    { ar: "هناك أربعة كتب على الطاولة.", tr: "Masada dört kitap var." },
+                    { ar: "كم الساعة الآن؟", tr: "Şimdi saat kaç؟" },
+                    { ar: "اثنان زائد ثلاثة يساوي خمسة.", tr: "İki artı üç beş eder." },
+                    { ar: "فاتورتك هي مائة ليرة.", tr: "Faturanız yüz liradır." },
+                    { ar: "الرقم مائة وثمانية وعشرون.", tr: "Yüz yirmi sekiz numarası." },
+                    { ar: "أريد عشرة من هذه.", tr: "Bunlardan on tane istiyorum." },
+                ],
+                quiz: [
+                    { q_ar: "ماذا يعني الرقم 'sekiz'؟", options: ["ستة", "سبعة", "ثمانية"], answer: "ثمانية", prompt_tr: "Sekiz" },
+                    { q_ar: "'Yüz' تعني:", options: ["عشرة", "خمسون", "مائة"], answer: "مائة", prompt_tr: "Yüz" },
+                    { q_ar: "ماذا يعني 'kırk'؟", options: ["أربعون", "خمسة عشر", "عشرون"], answer: "أربعون", prompt_tr: "Kırk" },
+                    { q_ar: "ما هو الرقم 'beş'؟", options: ["أربعة", "خمسة", "ستة"], answer: "خمسة", prompt_tr: "Beş" },
+                    { q_ar: "كم يعني 'Üç'؟", options: ["اثنين", "ثلاثة", "أربعة"], answer: "ثلاثة", prompt_tr: "Üç" },
+                    { q_ar: "كلمة 'Fatura' تعني:", options: ["عملة", "فاتورة", "سعر"], answer: "فاتورة", prompt_tr: "Fatura" },
+                    { q_ar: "ماذا يعني 'yirmi'؟", options: ["عشرة", "ثلاثون", "عشرون"], answer: "عشرون", prompt_tr: "Yirmi" },
+                    { q_ar: "كيف تسأل 'كم عمرك؟'؟", options: ["Nasılsın?", "Kaç yaşındasın?", "Adın ne?"], answer: "Kaç yaşındasın?", prompt_tr: "Kaç yaşındasın" },
+                    { q_ar: "ماذا يعني 'Saat kaç'؟", options: ["ما هو التاريخ؟", "ما هو الوقت؟", "كم السعر؟"], answer: "ما هو الوقت؟", prompt_tr: "Saat kaç" },
+                    { q_ar: "كلمة 'Lira' تعني:", options: ["دولار", "يورو", "ليرة"], answer: "ليرة", prompt_tr: "Lira" },
+                ]
+            },
+            {
+                title_ar: "13. جمل محادثة عن أيام الأسبوع",
+                title_tr: "Haftanın Günleri",
+                conversation: [
+                    { ar: "ما هو اليوم؟", tr: "Bugün günlerden ne؟" },
+                    { ar: "اليوم هو الأحد.", tr: "Bugün Pazar." },
+                    { ar: "ماذا ستفعل يوم الجمعة؟", tr: "Cuma günü ne yapacaksın؟" },
+                    { ar: "سأذهب إلى اسطنبول يوم الثلاثاء.", tr: "Salı günü İstanbul'a gideceğim." },
+                    { ar: "يوم السبت هو يوم راحة.", tr: "Cumartesi bir dinlenme günüdür." },
+                    { ar: "هل لديك اجتماع يوم الإثنين؟", tr: "Pazartesi toplantın var mı؟" },
+                    { ar: "نحن نعمل من الإثنين إلى الجمعة.", tr: "Pazartesiden Cumaya çalışıyoruz." },
+                    { ar: "أحب الذهاب للتسوق يوم الخميس.", tr: "Perşembe günü alışveriş yapmayı severim." },
+                    { ar: "متى عيد ميلادك؟", tr: "Doğum günün ne zaman؟" },
+                    { ar: "يوم الأربعاء.", tr: "Çarşamba günü." },
+                ],
+                quiz: [
+                    { q_ar: "ماذا يعني 'Pazar'؟", options: ["الإثنين", "الأحد", "السبت"], answer: "الأحد", prompt_tr: "Pazar" },
+                    { q_ar: "'Cuma' تعني:", options: ["الخميس", "الجمعة", "الثلاثاء"], answer: "الجمعة", prompt_tr: "Cuma" },
+                    { q_ar: "ما هو يوم العمل الأول؟", options: ["Salı", "Pazartesi", "Çarşamba"], answer: "Pazartesi", prompt_tr: "Pazartesi" },
+                    { q_ar: "كلمة 'Salı' تعني:", options: ["الأربعاء", "الثلاثاء", "الخميس"], answer: "الثلاثاء", prompt_tr: "Salı" },
+                    { q_ar: "ماذا يعني 'Cumartesi'؟", options: ["الجمعة", "السبت", "الأحد"], answer: "السبت", prompt_tr: "Cumartesi" },
+                    { q_ar: "مرادف 'Doğum günün'؟", options: ["سفرك", "إجازتك", "عيد ميلادك"], answer: "عيد ميلادك", prompt_tr: "Doğum günün" },
+                    { q_ar: "كيف تقول 'يوم الخميس'؟", options: ["Salı günü", "Perşembe günü", "Cuma günü"], answer: "Perşembe günü", prompt_tr: "Perşembe günü" },
+                    { q_ar: "ماذا تعني 'dinlenme'؟", options: ["عمل", "راحة", "دراسة"], answer: "راحة", prompt_tr: "Dinlenme" },
+                    { q_ar: "كلمة 'toplantın' تعني:", options: ["موعدك", "اجتماعك", "رحلتك"], answer: "اجتماعك", prompt_tr: "Toplantın" },
+                    { q_ar: "كيف تسأل 'ما هو اليوم؟'؟", options: ["Ne zaman?", "Bugün günlerden ne?", "Saat kaç?"], answer: "Bugün günlerden ne?", prompt_tr: "Bugün günlerden ne" },
+                ]
+            },
+            {
+                title_ar: "14. جمل محادثة عبارات تسوق",
+                title_tr: "Alışveriş İfadeleri",
+                conversation: [
+                    { ar: "أين يمكنني تجربة هذا؟", tr: "Bunu nerede deneyebilirim؟" },
+                    { ar: "هل لديكم مقاس أكبر؟", tr: "Daha büyük bir bedeniniz var mı؟" },
+                    { ar: "هل هذا مصنوع في تركيا؟", tr: "Bu Türkiye'de mi yapıldı؟" },
+                    { ar: "أريد هذا الفستان.", tr: "Bu elbiseyi istiyorum." },
+                    { ar: "هل يمكنني الحصول على خصم؟", tr: "İndirim alabilir miyim؟" },
+                    { ar: "هل يمكنني تبديل هذا؟", tr: "Bunu değiştirebilir miyim؟" },
+                    { ar: "الدفع ببطاقة الائتمان.", tr: "Kredi kartıyla ödeme." },
+                    { ar: "هل يوجد ضمان؟", tr: "Garantisi var mı؟" },
+                    { ar: "شكراً، لا أريد شيئاً آخر.", tr: "Teşekkürler, başka bir şey istemiyorum." },
+                    { ar: "أريد فاتورة.", tr: "Bir fatura istiyorum." },
+                ],
+                quiz: [
+                    { q_ar: "ماذا تعني 'Deneyebilir miyim'؟", options: ["هل يمكنني الدفع؟", "هل يمكنني المغادرة؟", "هل يمكنني التجربة؟"], answer: "هل يمكنني التجربة؟", prompt_tr: "Deneyebilir miyim" },
+                    { q_ar: "كلمة 'Beden' تعني:", options: ["سعر", "مقاس/حجم", "لون"], answer: "مقاس/حجم", prompt_tr: "Beden" },
+                    { q_ar: "ماذا تعني 'Fatura'؟", options: ["خصم", "ضمان", "فاتورة"], answer: "فاتورة", prompt_tr: "Fatura" },
+                    { q_ar: "ماذا يعني 'Türkiye'de'؟", options: ["في إيطاليا", "في تركيا", "في مصر"], answer: "في تركيا", prompt_tr: "Türkiye'de" },
+                    { q_ar: "كيف تقول 'مقاس أكبر'؟", options: ["Daha küçük beden", "Daha büyük bir beden", "Aynı beden"], answer: "Daha büyük bir beden", prompt_tr: "Daha büyük bir beden" },
+                    { q_ar: "كلمة 'değiştirebilir' تعني:", options: ["شراء", "تبديل", "ارتداء"], answer: "تبديل", prompt_tr: "değiştirebilir" },
+                    { q_ar: "ماذا يعني 'Kredi kartıyla'؟", options: ["نقداً", "ببطاقة الائتمان", "بشيك"], answer: "ببطاقة الائتمان", prompt_tr: "Kredi kartıyla" },
+                    { q_ar: "كلمة 'Garantisi' تعني:", options: ["خصم", "ضمان", "دليل"], answer: "ضمان", prompt_tr: "Garantisi" },
+                    { q_ar: "ماذا تعني 'İndirim'؟", options: ["سعر كامل", "زيادة سعر", "خصم"], answer: "خصم", prompt_tr: "İndirim" },
+                    { q_ar: "كيف تطلب شيئًا آخر؟", options: ["Başka bir şey istemiyorum", "Başka bir şey istiyorum", "Hiçbir şey"], answer: "Başka bir شيء أريد", prompt_tr: "Başka bir şey istiyorum" },
+                ]
+            },
+        ];
+
+        let currentLessonIndex = -1;
+
+        // Function to render the lesson list
+        function renderLessonList() {
+            const listContainer = document.getElementById('lesson-list');
+            listContainer.innerHTML = '';
+            lessons.forEach((lesson, index) => {
+                const isActive = index === currentLessonIndex;
+                const button = document.createElement('button');
+                button.className = `w-full text-right p-3 rounded-lg text-gray-700 hover:bg-purple-100 transition duration-150 ${isActive ? 'active-lesson shadow-md' : 'bg-gray-50'}`;
+                button.textContent = lesson.title_ar;
+                // Use loadLesson defined on window
+                button.onclick = () => window.loadLesson(index); 
+                listContainer.appendChild(button);
+            });
+        }
+        // Expose to global scope
+        window.renderLessonList = renderLessonList;
+
+
+        // Function to render the welcome screen
+        function renderWelcomeScreen() {
+            const content = document.getElementById('main-content');
+            content.innerHTML = `
+                <div class="p-8 text-center">
+                    <h2 class="text-4xl font-extrabold text-purple-700 mb-6">أهلاً بك في تطبيق تعلم التركية!</h2>
+                    <i class="fas fa-hand-peace text-6xl text-purple-500 mb-8"></i>
+                    <p class="text-xl text-gray-700 mb-6 leading-loose">
+                        هذا التطبيق مصمم لتعليمك عبارات الحياة اليومية الأساسية في 14 موقفاً مختلفاً. 
+                        كل درس يحتوي على قسمين:
+                    </p>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-2xl mx-auto mb-8">
+                        <div class="p-4 bg-purple-100 rounded-lg shadow-md border-r-4 border-purple-600">
+                            <h3 class="font-bold text-xl text-purple-800 mb-2"><i class="fas fa-list-alt text-purple-600 ml-2"></i>جمل محادثة</h3>
+                            <p class="text-gray-600">جمل شائعة مع ترجمتها وزر نطق واضح.</p>
+                        </div>
+                        <div class="p-4 bg-purple-100 rounded-lg shadow-md border-r-4 border-purple-600">
+                            <h3 class="font-bold text-xl text-purple-800 mb-2"><i class="fas fa-question-circle text-purple-600 ml-2"></i>الاختبار</h3>
+                            <p class="text-gray-600">10 أسئلة اختيار من متعدد لاختبار فهمك.</p>
+                        </div>
+                    </div>
+                    <p class="text-lg text-gray-800 mb-10">
+                        للبدء، <span class="font-bold text-purple-600">اختر درساً</span> من القائمة على اليمين.
+                    </p>
+                    <button onclick="window.loadLesson(0)" class="btn-primary p-3 rounded-xl text-xl font-bold shadow-lg hover:shadow-xl">
+                        ابدأ بالدرس الأول: التعارف <i class="fas fa-arrow-left mr-2"></i>
+                    </button>
+                </div>
+            `;
+            currentLessonIndex = -1;
+            window.renderLessonList();
+        }
+        // Expose to global scope
+        window.renderWelcomeScreen = renderWelcomeScreen;
+
+
+        // Function to render a specific lesson
+        function loadLesson(index) {
+            currentLessonIndex = index;
+            window.renderLessonList(); // Update active state
+            const lesson = lessons[index];
+            const content = document.getElementById('main-content');
+
+            // Header for the lesson
+            let html = `
+                <h2 class="text-3xl font-bold text-purple-800 mb-2 border-b pb-2">${lesson.title_ar}</h2>
+                <p class="text-xl text-purple-600 mb-6">${lesson.title_tr}</p>
+            `;
+
+            // --- Section 1: Conversation (Updated to Simple List View) ---
+            html += `
+                <div class="mb-8 p-4 border rounded-xl shadow-inner bg-gray-50">
+                    <h3 class="text-2xl font-bold text-gray-700 mb-4 border-b pb-1"><i class="fas fa-list-alt text-purple-500 ml-2"></i>1. جمل محادثة (10 جمل)</h3>
+                    <div class="space-y-3 pt-2">
+            `;
+            lesson.conversation.forEach((line, i) => {
+                html += `
+                    <div class="conversation-item p-4 rounded-lg shadow-sm flex flex-col md:flex-row md:items-center justify-between transition hover:shadow-md">
+                        <div class="flex-1 mb-2 md:mb-0">
+                            <!-- Arabic Text -->
+                            <p class="text-gray-900 font-semibold text-lg">${line.ar}</p>
+                            <!-- Turkish Translation -->
+                            <p class="text-purple-700 text-sm font-mono mt-1">${line.tr}</p>
+                        </div>
+                        <!-- Play button -->
+                        <button onclick="window.speakTurkish('${line.tr.replace(/'/g, "\\'")}')" class="btn-primary text-sm p-2 px-4 rounded-lg flex-shrink-0 self-end md:self-auto mt-2 md:mt-0">
+                            <i class="fas fa-volume-up ml-1"></i> اللفظ
+                        </button>
+                    </div>
+                `;
+            });
+            html += `
+                    </div>
+                </div>
+            `;
+
+            // --- Section 2: Quiz (Guaranteed 10 questions) ---
+            html += `
+                <div class="mb-8 p-4 border rounded-xl shadow-inner bg-gray-50">
+                    <h3 class="text-2xl font-bold text-gray-700 mb-4 border-b pb-1"><i class="fas fa-question-circle text-purple-500 ml-2"></i>2. الاختبار (${lesson.quiz.length} أسئلة)</h3>
+                    <div id="quiz-container" class="space-y-6">
+            `;
+
+            const quizLength = lesson.quiz.length; // Will always be 10 now
+            for (let qIndex = 0; qIndex < quizLength; qIndex++) {
+                const q = lesson.quiz[qIndex];
+                html += `<div class="p-4 bg-white rounded-lg shadow-lg question-item" data-index="${qIndex}">
+                    <div class="flex items-center justify-between mb-3">
+                        <p class="text-lg font-semibold text-gray-800">
+                            السؤال ${qIndex + 1}: ${q.q_ar}
+                        </p>
+                        <!-- Button to speak the correct answer's Turkish prompt -->
+                        <button onclick="window.speakTurkish('${(q.prompt_tr || q.answer).replace(/'/g, "\\'")}')" class="btn-primary text-xs p-2 rounded-lg flex-shrink-0">
+                            <i class="fas fa-volume-up ml-1"></i> اللفظ
+                        </button>
+                    </div>
+                    <div class="options-container space-y-2" data-answer="${q.answer}">
+                `;
+                q.options.forEach(option => {
+                    html += `
+                        <button 
+                            class="option-btn w-full text-right p-3 border border-purple-200 rounded-lg hover:bg-purple-50 transition duration-100 text-gray-700"
+                            data-option="${option.replace(/"/g, '&quot;')}"
+                            onclick="window.checkAnswer(this, ${qIndex})"
+                        >
+                            ${option}
+                        </button>
+                    `;
+                });
+                html += `
+                    </div>
+                    <p class="result-message mt-2 font-bold hidden"></p>
+                </div>`;
+            }
+
+            html += `
+                    </div>
+                </div>
+            `;
+            
+            // Render the full content
+            content.innerHTML = html;
+        }
+        // Expose to global scope
+        window.loadLesson = loadLesson;
+
+
+        // Quiz checking logic
+        window.checkAnswer = function(button, qIndex) {
+            const container = button.closest('.question-item');
+            const optionsContainer = container.querySelector('.options-container');
+            const correctAnswer = optionsContainer.getAttribute('data-answer');
+            const selectedOption = button.getAttribute('data-option');
+            const messageElement = container.querySelector('.result-message');
+            
+            // Disable all buttons for this question
+            container.querySelectorAll('.option-btn').forEach(btn => {
+                btn.disabled = true;
+                btn.classList.remove('hover:bg-purple-50');
+            });
+
+            // Check if correct
+            if (selectedOption === correctAnswer) {
+                button.classList.add('correct');
+                messageElement.classList.remove('hidden', 'text-red-600');
+                messageElement.classList.add('text-emerald-600');
+                messageElement.textContent = 'إجابة صحيحة! أحسنت.';
+            } else {
+                button.classList.add('incorrect');
+                // Highlight the correct answer
+                container.querySelectorAll('.option-btn').forEach(btn => {
+                    if (btn.getAttribute('data-option') === correctAnswer) {
+                        btn.classList.add('correct');
+                    }
+                });
+                messageElement.classList.remove('hidden', 'text-emerald-600');
+                messageElement.classList.add('text-red-600');
+                messageElement.textContent = `إجابة خاطئة. الإجابة الصحيحة هي: ${correctAnswer}`;
+            }
+
+            // Scroll to the next question if available
+            const nextIndex = qIndex + 1;
+            const nextQuestion = document.querySelector(`.question-item[data-index="${nextIndex}"]`);
+            if (nextQuestion) {
+                setTimeout(() => {
+                    nextQuestion.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }, 1000);
+            }
+        }
+        // Expose to global scope
+        window.checkAnswer = checkAnswer;
+
+
+        // Main initialization function called after Firebase setup
+        window.initApp = function() {
+            window.renderWelcomeScreen();
+        };
+
+        // Fallback to initApp if Firebase variables are not defined (e.g. outside Canvas)
+        if (typeof __firebase_config === 'undefined' || __firebase_config === '{}') {
+            document.addEventListener('DOMContentLoaded', window.initApp);
+        }
+        
+    </script>
+</body>
+</html>
